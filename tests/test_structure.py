@@ -13,6 +13,7 @@ class StructureTest(unittest.TestCase):
         self.assertRegex(text, r"(?m)^name: life-harness$")
         self.assertRegex(text, r"(?m)^description: .+")
         self.assertLess(len(text.splitlines()), 500)
+        self.assertTrue((SKILL / "scripts/lh-hermes-check.py").exists())
         for rel in ["references/interview.md", "references/model.md", "references/feedback.md", "references/safety.md", "references/adapter-hermes.md", "references/adapter-muse.md"]:
             self.assertTrue((SKILL / rel).exists(), rel)
 

@@ -12,18 +12,21 @@ npx skills add royalskynet/Life-harness --agent hermes-agent
 
 ## 建議檢查點
 
-訪談後把實際時間給使用者確認。範例：
+訪談後把實際時間給使用者確認。Hermes 的 `--script` 只接受 `~/.hermes/scripts/` 下的腳本，所以先放 wrapper：
 
 ```bash
-hermes cron create --no-agent --script \
-  "python3 ~/.hermes/skills/life/life-harness/scripts/lh.py decide ~/.life-harness/state.json --write" \
-  --schedule "30 8 * * *" --timezone "Asia/Taipei"
-hermes cron create --no-agent --script \
-  "python3 ~/.hermes/skills/life/life-harness/scripts/lh.py decide ~/.life-harness/state.json --write" \
-  --schedule "30 20 * * *" --timezone "Asia/Taipei"
+mkdir -p ~/.hermes/scripts ~/.life-harness
+cp ~/.hermes/skills/life/life-harness/scripts/lh-hermes-check.py ~/.hermes/scripts/life-harness-check.py
 ```
 
-`decide` 無提醒時 stdout 為空；Hermes `--no-agent` 空輸出不送訊息。若實測仍送空訊息，改用 shell 包一層：有 stdout 才轉送。
+範例（schedule 是 positional argument，不是 `--schedule` 旗標）：
+
+```bash
+hermes cron create '30 8 * * *' --no-agent   --script ~/.hermes/scripts/life-harness-check.py   --timezone Asia/Taipei --name life-harness-morning
+hermes cron create '30 20 * * *' --no-agent   --script ~/.hermes/scripts/life-harness-check.py   --timezone Asia/Taipei --name life-harness-evening
+```
+
+wrapper 會呼叫 `lh.py decide --write`。`decide` 無提醒時 stdout 為空；Hermes `--no-agent` 空輸出不送訊息（本機 `hermes cron create --help` 實查）。
 
 ## 回報
 
