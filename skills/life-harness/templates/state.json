@@ -1,57 +1,110 @@
 {
-  "version": 1,
-  "timezone": "Asia/Taipei",
-  "settings": {
-    "max_daily_reminders": 5,
-    "quiet_hours": [{"start": "23:00", "end": "07:00"}],
-    "mute_dates": [],
-    "holidays": []
-  },
   "areas": [
     {
-      "id": "health",
-      "name": "健康",
       "enabled": true,
-      "score": 7,
+      "id": "health",
       "ideal": "平日精神夠用到晚上",
-      "principles": [{"id": "health-p1", "text": "當平日睡眠不足時，就先保護睡眠，不加新任務"}]
+      "name": "健康",
+      "principles": [
+        {
+          "id": "health-p1",
+          "text": "當平日睡眠不足時，就先保護睡眠，不加新任務"
+        }
+      ],
+      "score": 7
     }
   ],
+  "deadlines": [],
+  "events": [],
+  "experiments": [],
   "milestones": [
-    {"id": "health-m1", "area": "health", "title": "12 週內靜息心率降到 62", "metric": "resting_hr", "target": 62, "deadline": "2027-02-20", "status": "active"}
+    {
+      "area": "health",
+      "deadline": "2027-02-20",
+      "id": "health-m1",
+      "metric": "resting_hr",
+      "status": "active",
+      "target": 62,
+      "title": "12 週內靜息心率降到 62"
+    }
   ],
   "projects": [
-    {"id": "health-exp1", "area": "health", "title": "14 天晚餐後不坐沙發", "kind": "experiment", "start": "2026-11-29", "end": "2026-12-12", "status": "active", "last_activity": "2026-11-29"}
-  ],
-  "rules": [
     {
-      "id": "walk-after-dinner",
-      "type": "advance",
       "area": "health",
-      "cue": {"kind": "time_window", "start": "20:30", "end": "21:30", "days": ["weekday"]},
-      "anchor": "晚餐後",
-      "action": "出門走 10 分鐘；走到巷口也算開始",
-      "guard": {"completed_today": true, "once_per_day": true},
-      "outcome": {"kind": "done", "report": "回 done、deferred 或 skipped"},
-      "ref": "health-exp1",
-      "enabled": true,
-      "priority": 50
-    },
-    {
-      "id": "sleep-tripwire",
-      "type": "tripwire",
-      "area": "health",
-      "cue": {"kind": "threshold", "record_type": "sleep_hours", "operator": "<", "value": 7, "consecutive_days": 3},
-      "anchor": "睡前檢查",
-      "action": "今晚 23:00 關螢幕，先刷牙",
-      "guard": {"completed_today": true, "once_per_day": true},
-      "outcome": {"kind": "done", "report": "回 done、deferred 或 skipped"},
-      "ref": "health-p1",
-      "enabled": true,
-      "priority": 80
+      "end": "2026-12-12",
+      "id": "health-exp1",
+      "kind": "experiment",
+      "last_activity": "2026-11-29",
+      "start": "2026-11-29",
+      "status": "active",
+      "title": "14 天晚餐後不坐沙發"
     }
   ],
   "records": [],
-  "events": [],
-  "deadlines": []
+  "rules": [
+    {
+      "action": "出門走 10 分鐘；走到巷口也算開始",
+      "anchor": "晚餐後",
+      "area": "health",
+      "cue": {
+        "days": [
+          "weekday"
+        ],
+        "end": "21:30",
+        "kind": "time_window",
+        "start": "20:30"
+      },
+      "enabled": true,
+      "guard": {
+        "completed_today": true,
+        "once_per_day": true
+      },
+      "id": "walk-after-dinner",
+      "outcome": {
+        "kind": "done",
+        "report": "回 done、deferred 或 skipped"
+      },
+      "priority": 50,
+      "ref": "health-exp1",
+      "type": "advance"
+    },
+    {
+      "action": "今晚 23:00 關螢幕，先刷牙",
+      "anchor": "睡前檢查",
+      "area": "health",
+      "cue": {
+        "consecutive_days": 3,
+        "kind": "threshold",
+        "operator": "<",
+        "record_type": "sleep_hours",
+        "value": 7
+      },
+      "enabled": true,
+      "guard": {
+        "completed_today": true,
+        "once_per_day": true
+      },
+      "id": "sleep-tripwire",
+      "outcome": {
+        "kind": "done",
+        "report": "回 done、deferred 或 skipped"
+      },
+      "priority": 80,
+      "ref": "health-p1",
+      "type": "tripwire"
+    }
+  ],
+  "settings": {
+    "holidays": [],
+    "max_daily_reminders": 5,
+    "mute_dates": [],
+    "quiet_hours": [
+      {
+        "end": "07:00",
+        "start": "23:00"
+      }
+    ]
+  },
+  "timezone": "Asia/Taipei",
+  "version": 1
 }

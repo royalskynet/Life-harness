@@ -12,3 +12,5 @@
 ## 試過失敗的
 - 無。
 - `lh.py` 初版與 13 個 unittest 已通過：`Ran 13 tests ... OK`。
+
+- v1.5 大改造：主動關心 care（實驗期中/到期、週檢討、停滯專案，每次最多一則且佔每日上限）、experiments 前後對照、review 週摘要指令；顧問建議不加重金問責。24 tests OK。

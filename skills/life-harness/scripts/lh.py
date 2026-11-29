@@ -120,6 +120,7 @@ def ids_in_state(state):
         ids.update(p.get("id") for p in area.get("principles", []))
     ids.update(m.get("id") for m in state.get("milestones", []))
     ids.update(p.get("id") for p in state.get("projects", []))
+    ids.update(x.get("id") for x in state.get("experiments", []))
     return ids
 
 
@@ -148,8 +149,24 @@ def validate_state(state):
 
     known = ids_in_state(state)
     active_projects = [p for p in state.get("projects", []) if p.get("status", "active") == "active"]
-    if len(active_projects) > 3:
+    experiments = state.get("experiments", [])
+    active_experiments = [x for x in experiments if x.get("status", "active") == "active"]
+    if len(active_projects) + len(active_experiments) > 3:
         errors.append("active projects/experiments must be <= 3")
+    for ex in experiments:
+        xid = ex.get("id", "<missing id>")
+        for key in ("id", "area", "hypothesis", "record_type", "start", "end"):
+            if key not in ex:
+                errors.append(f"experiment {xid} missing {key}")
+        if ex.get("area") not in area_ids:
+            errors.append(f"experiment {xid} references unknown area {ex.get('area')}")
+        try:
+            start_d = parse_date(ex.get("start"))
+            end_d = parse_date(ex.get("end"))
+            if end_d <= start_d:
+                errors.append(f"experiment {xid} end must be after start")
+        except LHError as e:
+            errors.append(f"experiment {xid}: {e}")
     for area_id in area_ids:
         count = sum(1 for m in state.get("milestones", []) if m.get("area") == area_id and m.get("status", "active") == "active")
         if count > 3:
@@ -315,6 +332,102 @@ def reminder_for(rule, deadline=None):
     }
 
 
+def care_items(state, now):
+    """At most one proactive care line per run. Lowest priority; counts toward the daily cap."""
+    today = now.date()
+    sent_today_ids = set()
+    for e in state.get("events", []):
+        if e.get("action") == "sent":
+            try:
+                if event_dt(state, e).date() == today:
+                    sent_today_ids.add(e.get("rule_id"))
+            except LHError:
+                pass
+    candidates = []
+    for ex in state.get("experiments", []):
+        if ex.get("status", "active") != "active":
+            continue
+        try:
+            start_d = parse_date(ex.get("start"))
+            end_d = parse_date(ex.get("end"))
+        except (LHError, TypeError):
+            continue
+        cid = f"care_exp_{ex.get('id')}"
+        span = (end_d - start_d).days
+        mid = start_d + timedelta(days=max(1, span // 2))
+        if cid in sent_today_ids:
+            continue
+        if today == mid and span >= 2:
+            candidates.append((0, cid, ex.get("area"), f"實驗「{ex.get('hypothesis')}」進行一半了，今天記一筆 {ex.get('record_type')} 好嗎？"))
+        elif today == end_d:
+            candidates.append((0, cid, ex.get("area"), f"實驗「{ex.get('hypothesis')}」今天到期，晚上用 review 看前後對照。"))
+    wd = int(settings(state).get("review_weekday", 6))
+    if now.weekday() == wd and "care_weekly_review" not in sent_today_ids:
+        candidates.append((1, "care_weekly_review", None, "今天是一週檢討日，跑 review 然後約 5 分鐘聊聊這週。"))
+    for proj in state.get("projects", []):
+        if proj.get("status", "active") != "active":
+            continue
+        cid = f"care_proj_{proj.get('id')}"
+        if cid in sent_today_ids:
+            continue
+        try:
+            raw = proj.get("last_activity") or proj.get("start")
+            age = (today - parse_date(raw)).days
+        except LHError:
+            continue
+        if age >= 7 and age % 7 == 0:
+            candidates.append((2, cid, proj.get("area"), f"「{proj.get('name', proj.get('id'))}」{age} 天沒動了，要繼續、縮小，還是先收起來？"))
+    if not candidates:
+        return []
+    candidates.sort(key=lambda c: (c[0], c[1]))
+    _, cid, area, text = candidates[0]
+    return [{
+        "rule_id": cid,
+        "care": True,
+        "type": "care",
+        "area": area,
+        "anchor": "",
+        "action": text,
+        "ref": "",
+        "priority": 10,
+        "exempt_from_daily_limit": False,
+        "message": text,
+    }]
+
+
+def experiment_report(state, ex, now):
+    start_d = parse_date(ex.get("start"))
+    end_d = parse_date(ex.get("end"))
+    baseline_days = int(ex.get("baseline_days", 7))
+    rtype = ex.get("record_type")
+    values = {}
+    for rec in state.get("records", []):
+        if rec.get("type") == rtype:
+            try:
+                values[parse_date(rec.get("date"))] = float(rec.get("value"))
+            except (LHError, TypeError, ValueError):
+                pass
+    def avg_over(first, last):
+        vals = [values[d] for d in sorted(values) if first <= d <= last]
+        return {"n": len(vals), "avg": round(sum(vals) / len(vals), 3) if vals else None}
+    baseline = avg_over(start_d - timedelta(days=baseline_days), start_d - timedelta(days=1))
+    intervention_end = min(end_d, now.date())
+    intervention = avg_over(start_d, intervention_end) if intervention_end >= start_d else {"n": 0, "avg": None}
+    out = {
+        "id": ex.get("id"),
+        "hypothesis": ex.get("hypothesis"),
+        "record_type": rtype,
+        "start": ex.get("start"),
+        "end": ex.get("end"),
+        "status": ex.get("status", "active"),
+        "baseline": baseline,
+        "intervention": intervention,
+    }
+    if baseline["avg"] is not None and intervention["avg"] is not None:
+        out["delta"] = round(intervention["avg"] - baseline["avg"], 3)
+    return out
+
+
 def due_reminders(state, now, message=None):
     if quiet_now(state, now) or muted_today(state, now):
         return []
@@ -353,6 +466,7 @@ def due_reminders(state, now, message=None):
                     item = reminder_for(rule, dl)
                     item["days_remaining"] = remaining
                     out.append(item)
+    out.extend(care_items(state, now))
     out.sort(key=lambda r: (-r["priority"], r["rule_id"], r.get("deadline_id", "")))
     limit = settings(state).get("max_daily_reminders", 5)
     already_sent = 0
@@ -457,9 +571,7 @@ def cmd_stats(args):
     return 0
 
 
-def cmd_audit(args):
-    state = load_state(args.state)
-    now = parse_now(state, args.now)
+def audit_findings(state, now):
     findings = []
     for p in state.get("projects", []):
         if p.get("status", "active") != "active":
@@ -493,7 +605,43 @@ def cmd_audit(args):
                     pass
         if rids and not recent:
             findings.append({"kind": "ignored_area", "id": area.get("id")})
-    print(json.dumps(findings, ensure_ascii=False, indent=2))
+    for ex in state.get("experiments", []):
+        if ex.get("status", "active") == "active":
+            try:
+                if now.date() > parse_date(ex.get("end")):
+                    findings.append({"kind": "experiment_needs_evaluation", "id": ex.get("id"), "end": ex.get("end")})
+            except LHError:
+                pass
+    return findings
+
+
+def cmd_audit(args):
+    state = load_state(args.state)
+    now = parse_now(state, args.now)
+    print(json.dumps(audit_findings(state, now), ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_review(args):
+    state = load_state(args.state)
+    now = parse_now(state, args.now)
+    upcoming = []
+    for dl in state.get("deadlines", []):
+        if dl.get("status", "open") == "open":
+            try:
+                remaining = (parse_date(dl.get("date")) - now.date()).days
+            except LHError:
+                continue
+            if 0 <= remaining <= 14:
+                upcoming.append({"id": dl.get("id"), "label": dl.get("label"), "area": dl.get("area"), "date": dl.get("date"), "days_remaining": remaining})
+    digest = {
+        "generated_at": now.isoformat(),
+        "rules": [rule_stats(state, r) for r in state.get("rules", [])],
+        "experiments": [experiment_report(state, x, now) for x in state.get("experiments", [])],
+        "audit": audit_findings(state, now),
+        "upcoming_deadlines": sorted(upcoming, key=lambda d: d["days_remaining"]),
+    }
+    print(json.dumps(digest, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -523,6 +671,8 @@ def build_parser():
     q.add_argument("--source", default="manual")
     q = base("stats", cmd_stats)
     q = base("audit", cmd_audit)
+    q.add_argument("--now")
+    q = base("review", cmd_review)
     q.add_argument("--now")
     return p
 

@@ -50,6 +50,9 @@ python3 scripts/lh.py record <state.json> <rule_id> done|deferred|skipped
 python3 scripts/lh.py add-record <state.json> <type> <value>
 python3 scripts/lh.py stats <state.json>
 python3 scripts/lh.py audit <state.json>
+python3 scripts/lh.py review <state.json>
 ```
+
+`decide` 也會產生主動關心訊息（care）：實驗期中與到期的關心、週檢討日提醒、停滯專案關切。每次執行最多一則，優先序最低，照常佔每日上限。`review` 產生週檢討摘要：每條規則回應率、實驗前後對照、稽核發現、14 天內期限。
 
 `decide` 無提醒時不輸出；有提醒時輸出 JSON array。排程要用 `--write` 才會記錄 sent。

@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import datetime
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -11,12 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 LH = ROOT / "skills/life-harness/scripts/lh.py"
 TEMPLATE = ROOT / "skills/life-harness/templates/state.json"
 
+import importlib.util as _ilu
+_spec = _ilu.spec_from_file_location("lh", LH)
+_lh = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_lh)
+validate_state = _lh.validate_state
+
 
 def state():
     return {
         "version": 1,
         "timezone": "Asia/Taipei",
-        "settings": {"max_daily_reminders": 5, "quiet_hours": [], "mute_dates": [], "holidays": []},
+        "settings": {"max_daily_reminders": 5, "quiet_hours": [], "mute_dates": [], "holidays": [], "review_weekday": 2},
         "areas": [{"id": "health", "name": "健康", "enabled": True, "ideal": "精神好", "principles": [{"id": "hp", "text": "先保睡眠"}]}],
         "milestones": [],
         "projects": [{"id": "proj", "area": "health", "title": "experiment", "status": "active", "start": "2026-01-01", "last_activity": "2026-01-01"}],
@@ -159,6 +166,77 @@ class LHTest(unittest.TestCase):
         items = json.loads(r.stdout)
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["deadline_id"], "d2")
+
+
+    def make_experiment(self, **kw):
+        x = {"id": "exp1", "area": "health", "hypothesis": "早睡改善睡眠", "record_type": "sleep_hours", "start": "2026-11-16", "end": "2026-11-29", "baseline_days": 7, "status": "active"}
+        x.update(kw); return x
+
+    def add_sleep(self, s, d, v):
+        s["records"].append({"date": d, "type": "sleep_hours", "value": v, "source": "manual"})
+
+    def test_care_fires_on_experiment_end_day_and_counts_to_cap(self):
+        s = state(); s["settings"]["max_daily_reminders"] = 1
+        s["experiments"] = [self.make_experiment()]
+        r = self.decide(s, "2026-11-29T21:00:00+08:00")
+        items = json.loads(r.stdout)
+        care = [i for i in items if i.get("care")]
+        self.assertEqual(len(care), 1)
+        self.assertEqual(care[0]["rule_id"], "care_exp_exp1")
+        # cap of 1 consumed by care or vice versa: total non-exempt <= 1
+        self.assertLessEqual(len([i for i in items if not i.get("exempt_from_daily_limit")]), 1)
+
+    def test_care_suppressed_after_sent_same_day(self):
+        s = state()
+        s["experiments"] = [self.make_experiment()]
+        s["events"] = [ev("2026-11-29T08:30:00+08:00", "care_exp_exp1", "sent")]
+        # remove weekly review interference: 2026-11-29 is Sunday(6); default review_weekday=6
+        s["settings"]["review_weekday"] = 2
+        r = self.decide(s, "2026-11-29T21:00:00+08:00")
+        care = [i for i in json.loads(r.stdout or "[]") if i.get("care")] if r.stdout else []
+        self.assertEqual([c for c in care if c["rule_id"] == "care_exp_exp1"], [])
+
+    def test_experiment_report_compares_baseline_and_intervention(self):
+        s = state()
+        s["experiments"] = [self.make_experiment()]
+        for i in range(7):
+            d = (datetime.date(2026, 11, 9) + datetime.timedelta(days=i)).isoformat()
+            self.add_sleep(s, d, 6.0)
+        for i in range(14):
+            d = (datetime.date(2026, 11, 16) + datetime.timedelta(days=i)).isoformat()
+            self.add_sleep(s, d, 7.5)
+        r = self.run_lh(s, "review", "--now", "2026-11-29T21:00:00+08:00")
+        out = json.loads(r.stdout)
+        ex = out["experiments"][0]
+        self.assertEqual(ex["baseline"]["avg"], 6.0)
+        self.assertEqual(ex["intervention"]["avg"], 7.5)
+        self.assertEqual(ex["delta"], 1.5)
+        kinds = [a["kind"] for a in out["audit"]]
+        self.assertNotIn("experiment_needs_evaluation", kinds)  # end day is today, not past
+
+    def test_audit_flags_unevaluated_experiment(self):
+        s = state()
+        s["experiments"] = [self.make_experiment(end="2026-11-20")]
+        r = self.run_lh(s, "audit", "--now", "2026-11-29T12:00:00+08:00")
+        kinds = [a["kind"] for a in json.loads(r.stdout)]
+        self.assertIn("experiment_needs_evaluation", kinds)
+
+    def test_validate_rejects_bad_experiment(self):
+        s = state()
+        s["experiments"] = [self.make_experiment(end="2026-11-16")]
+        errs = validate_state(s)
+        self.assertTrue(any("end must be after start" in e for e in errs))
+        s["experiments"] = [self.make_experiment(area="mars")]
+        errs = validate_state(s)
+        self.assertTrue(any("unknown area" in e for e in errs))
+
+    def test_weekly_review_care_on_review_weekday(self):
+        s = state()
+        s["settings"]["review_weekday"] = 6  # 2026-11-29 is Sunday
+        r = self.decide(s, "2026-11-29T19:00:00+08:00")
+        items = json.loads(r.stdout or "[]") if r.stdout else []
+        self.assertIn("care_weekly_review", [i["rule_id"] for i in items])
+
 
     def test_stats_response_rate(self):
         s = state(); s["rules"] = [rule()]

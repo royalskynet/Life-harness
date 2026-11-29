@@ -32,9 +32,13 @@
 - `deadline`：`days`（例如 `[14,7,1,0]`）與可選 `area`。對 open deadline 倒數。
 - `message`：`keywords`。使用者訊息含任一 keyword 才觸發。
 
+## experiments（實驗前後對照）
+
+`experiments[]`：`id`、`area`、`hypothesis`、`record_type`（對照用的數值紀錄）、`start`、`end`、`baseline_days`（預設 7）、`status`。active 的專案加實驗合計 ≤3。`review` 會算 baseline 平均（start 前 baseline_days 天）對 intervention 平均（start 到 end 或今天）與 delta。到期後 `audit` 標 `experiment_needs_evaluation`，直到評估並改 status。
+
 ## state.json 頂層
 
-`version` 固定 1；`timezone` 用 IANA 名稱；`settings` 含 `max_daily_reminders`、`quiet_hours`、`mute_dates`、`holidays`；其餘是 `areas`、`milestones`、`projects`、`rules`、`records`、`events`、`deadlines`。
+`version` 固定 1。`settings.review_weekday`（0=週一，預設 6=週日）決定週檢討 care 星期幾出現。頂層另有 `experiments`；`timezone` 用 IANA 名稱；`settings` 含 `max_daily_reminders`、`quiet_hours`、`mute_dates`、`holidays`；其餘是 `areas`、`milestones`、`projects`、`rules`、`records`、`events`、`deadlines`。
 
 `records[]` 是領域資料：`date`、`type`、`value`、`source`。`events[]` 是提醒回饋：`ts`、`rule_id`、`action`；action 為 `sent/done/deferred/skipped/expired`。
 
