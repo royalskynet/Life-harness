@@ -1,161 +1,237 @@
-# Life-harness 計畫書
+# Life-harness 計畫書（v2）
 
-日期：2026-11-29（台灣時間）　狀態：只有計畫，尚未實作
+日期：2026-11-29（台灣時間）　狀態：只有計畫與研究，尚未實作
+
+v2 改了什麼：加入四層目標拆解、四個生活領域包、Muse 封裝與安裝做法；Muse 改為主要交付對象。研究原文在 [research/](research/)。
 
 ## 1. 一句話
 
-一個 Agent Skill。使用者先講清楚想要的生活規律與理想狀態，skill 把它轉成「情境 → 提醒 → 回饋」三段規則，交給 agent 的原生排程執行，再用回饋修正整套規則。Meta Muse 與 Hermes Agent 共用同一份 skill。
+一個放在 GitHub 的 Agent Skill。使用者先講幾個人生大目標（例：健康、財務、法務、事業），skill 帶她拆成原則、里程碑、短期實驗，最後落到「情境 → 提醒 → 回饋」規則，交給 agent 的原生排程執行，再用每週與每季檢討修正整套東西。
+
+主要使用情境：Meta Muse（手機 app，Muse 有自己的雲端電腦），在對話裡講一句話安裝。Hermes Agent 共用同一份 skill，兼作本機測試環境。
 
 ## 2. 輪子卡
 
 ```
-輪子：借鏡｜設定 RAINDONGDRY/sleep-routine-coach（同形狀的 skill，只做睡眠；排程用兩邊 agent 原生功能）
-深度：Standard　降級：HN 無相關討論；Reddit 兩串只讀到搜尋摘要，一串讀到全文
-術語：JITAI（just-in-time adaptive intervention）｜implementation intentions（if-then 計畫）｜Fogg B=MAP
-候選：sleep-routine-coach ★1 MIT 2026-07 ｜ okooo5km/life-coach-skill ★2 MIT ｜ SongMarco/hermes-life-coach-agent ★1 MIT
-淘汰：hermes-life-coach-agent（固定時間 cron，沒有回饋調整，只能裝成 Hermes profile）；
-      peiyaoh/time-fit（要 MongoDB＋Fitbit，研究用框架）；zfzhe/fogg-habit-agent（LangChain 獨立程式，無授權）；
-      puyuan-yang-ai/habit-agent ★201（其實是 React 習慣記錄網頁，無授權）
+輪子：借鏡｜設定 Lethe044/hermes-life-os（tripwire、14 天實驗、週檢討的語法）＋ RAINDONGDRY/sleep-routine-coach（克制規則）；排程與目標用 agent 原生功能
+深度：Full＋逆向（逆向對象：jacobwell/muse-skills，Muse 內建 72 份 playbook 的公開副本）
+降級：gh search 第二批 10 組被限流未取得；Reddit 原帖多數只讀到彙整；Meta 官方 skill 撰寫文件未取得原文
+術語：JITAI｜implementation intentions（if-then）｜GTD Horizons of Focus｜PARA 的 Area／Project｜tripwire（狀態守衛）
+候選：hermes-life-os ★247 MIT 2026-11-26 ｜ seandavi/lifeos-template ★47 CC BY 4.0 ｜ sleep-routine-coach ★1 MIT ｜ okooo5km/life-coach-skill ★2 MIT
+淘汰：hermes-life-os 不直接採用（只能跑在 Hermes，50 多個指令，存 SQLite，Muse 用不了）；
+      danielmiessler/LifeOS ★20434（整套應用，不是 skill）；edrisranjbar/lifeos ★129（PHP＋MySQL 網頁）；
+      tandem-gtd、obsidian-example-lifeos（無授權）；RUOK（AGPL）
 官方：Hermes cron https://hermes-agent.nousresearch.com/docs/user-guide/features/cron
       Muse 排程 https://meta.com/help/superintelligence/1484325780075655
-社群共識：提醒一多就被當背景噪音；有效的做法是綁在既有動作上、把提醒寫成 30 秒內能做完的第一步
-      https://www.reddit.com/r/Habits/comments/1wo6id2/ （全文）
-      https://reddit.com/r/ADHD/comments/1wcp2v7/ （只讀到摘要）
-警示：三個候選採用量都很低（★1–2），品質未知，所以只借設計不當依賴
+      Agent Skills 規格 https://agentskills.io/specification
+社群共識：系統死在維護成本；週檢討最常被跳過也最關鍵；提醒一多就變噪音
+      https://news.ycombinator.com/item?id=10765634 ｜ https://garnet.md/blog/why-i-stopped-using-notion-life-os ｜ https://www.reddit.com/r/Habits/comments/1wo6id2/
+警示：Muse 上三項能力仍是推測（排程跑腳本、不通知的方法、地點觸發）；jacobwell/muse-skills 無授權，只摘事實不複製
 ```
 
-查詢方式：`gh search repos` 9 組關鍵字（每組取前 6）、TinyFish 網搜 4 次、讀 8 個 repo 頁與 3 份官方文件。沒查：npm／PyPI 套件、ClawHub 與 Agensi 市集。
+stars、授權、push 日期由 Devin 用 `gh api` 查；我另外重查了 hermes-life-os、jacobwell/muse-skills、career-ops、ai-job-search 四個，數字相符。其餘未逐一重查。
 
-## 3. 研究依據
+如果只需要 Hermes，直接裝 hermes-life-os 會比自己寫省事。本計畫不採用它，唯一理由是要在 Muse 上用。
 
-| 來源 | 拿來用的部分 |
+## 3. 四層模型
+
+上三層給人看、也給 LLM 對照；最下層給腳本執行。
+
+| 層 | 名稱 | 內容 | 上限 | 檢討 |
+|---|---|---|---|---|
+| L0 | 領域與原則 | 生活領域，每個領域一句理想狀態＋幾條原則（「當…就…」） | 4–7 個領域 | 每季重新打分（0–10）；原則在出事後立刻改 |
+| L1 | 里程碑 | 12 週到 1 年、可量測的目標 | 每領域 ≤3 個 | 每月看進度，每季評分 |
+| L2 | 專案與實驗 | 有終點的專案，或 14–30 天的實驗 | 同時進行 ≤3 個 | 每週 |
+| L3 | 情境規則 | `cue → action`，每條綁回 L0、L1 或 L2 | 每日提醒合計 ≤5 則 | 腳本每日判定；每週回饋 |
+
+出處：L0 的領域對應 PARA 的 Area 與 GTD 的 H2；原則寫法取自 Ray Dalio；L1 取個人 OKR 與 12 Week Year；L2 的實驗取 hermes-life-os 的 `start_experiment`。細節見 [research/A-goal-decomposition.md](research/A-goal-decomposition.md)。
+
+### 3.1 兩種規則
+
+| 型態 | 來自 | 寫法 | 例（虛構） |
+|---|---|---|---|
+| 推進型 | L1、L2 的目標 | 如果〈情境〉，就〈30 秒內能開始的第一步〉 | 平日 20:30 晚餐後，出門走 10 分鐘 |
+| 守衛型（tripwire） | L0 的原則 | 當〈違反原則的狀態〉出現，提醒一句 | 連續 3 天睡眠紀錄低於 7 小時，提醒今晚 23:00 關螢幕 |
+
+目標是「維持」而不是「達成」的領域（例如健康維持）用守衛型，不硬訂數字目標。依據：Ordóñez 等 2009「Goals Gone Wild」https://www.hbs.edu/faculty/Publication%20Files/09-083.pdf 。
+
+### 3.2 一條 L3 規則的欄位
+
+| 欄位 | 說明 |
 |---|---|
-| Nahum-Shani & Murphy 2026，Annual Review of Psychology，JITAI 回顧 https://www.annualreviews.org/content/journals/10.1146/annurev-psych-121024-044244 | 規則的五個欄位：決策點、情境變數、介入選項、決策規則、近端成果 |
-| Haag 等 2025，CHI，「The last JITAI?」https://dl.acm.org/doi/abs/10.1145/3706598.3713307 | LLM 可以負責產生當下的介入內容；本計畫只讓 LLM 寫措辭與做週檢討 |
-| Gollwitzer 的 implementation intentions（本次未重查原文） | 每條規律寫成「如果〈情境〉，就〈一個小動作〉」 |
-| Fogg B=MAP（本次未重查原文） | 被忽略時先縮小動作或換提示時機，不加強催促 |
-| sleep-routine-coach README | 每階段最多一則未回應提醒；連續被忽略自動降頻；安裝不建立排程；時間計算交給腳本 |
-| life-coach-skill README | 訪談用 WOOP；一次只問一題；有危機訊號轉介真人 |
+| `type` | `advance` 或 `tripwire` |
+| `cue` | 時間窗、工作日或假日、使用者訊息、紀錄達到門檻、期限倒數 |
+| `anchor` | 綁定的既有動作；同一個 anchor 只綁一條規則 |
+| `action` | 30 秒內能開始的小動作 |
+| `guard` | 不提醒的條件（已完成、靜音時段、額度用完） |
+| `outcome` | 怎樣算做到、怎麼回報 |
+| `ref` | 對應的 L0 原則、L1 里程碑或 L2 專案 |
+| `area` | 所屬領域 |
 
-## 4. 兩邊 agent 的現況
+### 3.3 拆解範例（虛構）
 
-| 項目 | Hermes Agent（本機 v0.23.0，已查 `hermes cron create --help`） | Meta Muse（只查文件，未實測） |
-|---|---|---|
-| Skill 位置 | `~/.hermes/skills/<分類>/<名稱>/SKILL.md` | `~/workspace/skills/<名稱>/SKILL.md`（來源是 microsoft/apm issue #3109 引述 runtime 文件；另有第三方說 `~/.config/muse/skills`） |
-| 時間觸發 | `hermes cron create`，支援 cron 語法、`--timezone`、`--skill` | 對話建立一次性或週期任務，跑在雲端機器上 |
-| 地點觸發 | 無原生功能 | 原生支援「靠近某地點時提醒」 |
-| 零 token 檢查 | `--no-agent --script`：腳本輸出原樣送出，空輸出就不發訊息 | 未知，P0 要驗 |
-| 不該發時靜默 | 回覆含 `[SILENT]` 就不送 | 設計文件說只在有新內容時通知，細節未知 |
-| 送達 | `--deliver telegram` 等 | 送到與 Muse 的對話 |
-| 跨次狀態 | 檔案＋`hermes cron notepad` | 檔案＋記憶功能，能否給排程任務讀寫未知 |
+1. L0 健康：「平日精神夠用到晚上」。原則：平日睡眠不低於 7 小時。
+2. L1：12 週內靜息心率降到 62。
+3. L2：14 天實驗「晚餐後不坐沙發」。
+4. L3：一條推進型（晚餐後走 10 分鐘）＋一條守衛型（連 3 天睡不滿 7 小時就提醒）。
 
-## 5. 設計
+## 4. 四個領域包
 
-### 5.1 三層
+每個領域一份 `references/domains/<領域>.md`，內容是拆解框架、情境範例、成果量法、邊界。只在使用者啟用該領域時才讀。完整研究見 [research/B-domains.md](research/B-domains.md)。
 
-```
-規格層   ideal-state.md（理想狀態、目標）＋ routines.json（規律清單）
-           │  訪談產生，使用者確認後才生效
-觸發層   決策腳本在每個決策點讀規格＋最近紀錄，判斷要不要提醒
-           │  Hermes：cron 無 LLM 腳本　Muse：原生週期任務／地點提醒
-提醒層   一則訊息，內容是 30 秒內能做的第一步，附「完成／延後／跳過／關掉」
-           │
-回饋層   每次結果記進 events.jsonl
-           ├ 單則：連續被忽略就降頻、換時機或縮小動作
-           └ 整體：每週檢討對照 ideal-state，提出規格修改，使用者同意才改
-```
+| 領域 | 拆解框架 | 情境觸發例 | 量什麼 | 不做的事 |
+|---|---|---|---|---|
+| 健康 | FITT 原則、漸進超負荷、行為改變階段 | 晚餐後、連續幾天沒運動、睡眠低於門檻 | 做了幾次（領先）；體重、靜息心率（落後） | 胸痛、受傷、飲食失調跡象、失眠超過兩週 → 轉醫師或營養師 |
+| 財務 | 50/30/20 當護欄、緊急預備金 3–6 個月、短中長期分桶 | 結帳後記一筆、月初分配預算、某類別超過門檻 | 記帳天數、儲蓄率（領先）；預備金月數、淨值（落後） | 報稅疑義、個股買賣、保險與遺產、債務協商 → 轉會計師或理財顧問 |
+| 法務 | 期限倒推 | 期限前 14、7、1 天；收到文件後歸檔；與律師通話後記待辦 | 期限零漏失、文件齊全度 | 任何「該不該和解、怎麼解釋條文」→ 一律回「問你的律師」 |
+| 事業 | 求職漏斗（投遞 → 面試 → 錄取）、現職每週成果紀錄、斜槓用小實驗驗證 | 週一訂本週三件成果、投遞後 7 天追蹤、每週五記成果 | 投遞數、訪談數（領先）；面試率、錄取（落後） | 勞資糾紛、競業條款 → 轉律師或勞工局；重大轉職只幫整理不下結論 |
 
-「回饋整體」的意思：回饋改的是規格層那份清單，不只調單一提醒的時間。
+斜槓與創業的評估沒有查到權威框架（Devin 標未查證），先用 L2 的 14–30 天實驗處理。
 
-### 5.2 一條規律的欄位（對應 JITAI 五件事）
+### 4.1 法務領域的資料限制
 
-| 欄位 | 說明 | 例 |
-|---|---|---|
-| `cue` | 情境：時間窗、工作日或假日、使用者訊息（如「晚安」）、地點（限 Muse） | 工作日 22:30–23:00 |
-| `anchor` | 綁定的既有動作 | 手機插上充電 |
-| `action` | 30 秒內能開始的小動作 | 關掉電腦螢幕 |
-| `guard` | 不提醒的條件 | 今天已回報完成；靜音時段；今日額度用完 |
-| `outcome` | 怎樣算做到、怎麼回報 | 回「晚安」即記錄 |
-| `goal_ref` | 對應 ideal-state 的哪一條 | 「平日 23:30 前睡」 |
+Muse 跑在雲端。公開討論指出，把案件內容輸入商用雲端 AI，可能使律師與當事人間的保密特權失效：
+- https://www.americanbar.org/groups/litigation/resources/newsletters/intellectual-property/generative-ai-privilege-practical-lessons/
+- https://www.aoshearman.com/en/insights/ao-shearman-on-tech/legal-privilege-in-the-age-of-ai-what-lawyers-and-clients-risk-in-the-pro
 
-### 5.3 固定規則（寫進腳本，不交給模型判斷）
+以上是美國法的討論。台灣法怎麼看：沒查。
 
-1. 每條規律每個時間窗最多一則未回應提醒，不追問。
-2. 全部規律合計每日提醒上限，預設 5 則，使用者可改。
-3. 同一規律連續 3 次未回應：提醒間隔加倍；第 6 次停用並排進週檢討。
-4. 靜音時段與「今天別吵我」優先於所有規則。
-5. 安裝 skill 不建立任何排程、不存任何資料；訪談結束並得到同意才建立。
-6. 時區、跨午夜、工作日判斷由腳本算（Hermes 已有 `tw-workday` skill 可接）。
+所以法務領域包只存三樣：日期、自訂的代號標籤（例：「A 案補件」）、待辦是否完成。不存案情、策略、文件內容、對造姓名。SKILL.md 會在啟用法務領域時先講這條。
 
-### 5.4 分工
+### 4.2 領域之間的衝突
 
-| 工作 | 誰做 |
+| 狀況 | 規則 |
 |---|---|
-| 訪談、把願望轉成 if-then、提醒措辭、週檢討的解讀與建議 | LLM（照 SKILL.md） |
-| 要不要提醒、額度、降頻、紀錄、統計 | Python 標準函式庫腳本，無第三方依賴 |
-| 排程與送達 | agent 原生功能 |
+| 優先序 | 法務期限 ＞ 健康危險訊號 ＞ 財務門檻 ＞ 事業與健康的日常規律 |
+| 每日上限 | 四個領域合計 5 則；法務期限提醒不佔額度，每案每天最多一則 |
+| 搶同一時段 | 睡眠與法務期限不讓；事業與財務減量不減頻率 |
+| 搶同一個 anchor | 第二條規則換別的 anchor |
 
-### 5.5 repo 結構（預定）
+## 5. 回饋
+
+| 節奏 | 做什麼 | 誰做 |
+|---|---|---|
+| 每則提醒 | 記錄完成、延後、跳過、未回應 | 腳本 |
+| 單則調整 | 連續 3 次未回應，間隔加倍；第 6 次停用並排進週檢討 | 腳本 |
+| 每週（≤5 分鐘） | agent 先用紀錄填好本週摘要，使用者只回答 3 題：哪條有用、哪條煩、下週改什麼 | LLM＋使用者 |
+| 每週稽核 | 列出 14 天沒動的 L2、沒有任何 L3 的 L1、被忽略的領域 | 腳本 |
+| 每季 | 各領域重新打 0–10 分，調整 L0 與 L1 | LLM＋使用者 |
+
+週檢討壓在 5 分鐘內，原因是它最常被跳過（HN 討論 https://news.ycombinator.com/item?id=10765634 ）。稽核借自 seandavi/lifeos-template 的 `/audit`。
+
+所有對 L0–L3 的修改都要使用者同意才寫入。
+
+### 5.1 寫死在腳本的規則
+
+1. 每條規則每個時間窗最多一則未回應提醒，不追問。
+2. 每日提醒上限 5 則，可改。
+3. 靜音時段與「今天別吵我」優先於所有規則。
+4. 安裝 skill 不建立排程、不存資料；訪談結束並同意後才建立。
+5. 一次只啟用一個領域；用滿 2 週再開下一個。理由：維護成本是這類系統最常見的死因。
+6. 時區、跨午夜、工作日、期限倒數由腳本算。
+
+## 6. 兩邊 agent 的能力
+
+Muse 欄的依據是 playbook 逆向閱讀，見 [research/C-muse-packaging.md](research/C-muse-packaging.md)。沒有任何一項在真的 Muse 上實測過。
+
+| 項目 | Hermes Agent（本機 v0.23.0） | Meta Muse |
+|---|---|---|
+| Skill 位置 | `~/.hermes/skills/<分類>/life-harness/` | `~/workspace/skills/life-harness/`（Muse 雲端電腦上）。`~/.config/muse/skills` 是另一個產品 Muse Code 的路徑 |
+| 安裝 | `npx skills add <owner>/Life-harness --agent hermes-agent`，或手動複製 | 無官方安裝器。對話裡叫 Muse 把目錄抓下來放好；抓不到就貼 SKILL.md 全文 |
+| 時間排程 | `hermes cron create`；`--no-agent --script` 可零 token | 對話建立；每次都是一次 agent 執行，沒有零 token 模式；建立排程要使用者授權 |
+| 排程跑腳本 | 可 | 推測可（有終端機，官方 skill 也帶 `bin/`），未見明文 |
+| 讀寫檔案 | 可 | 可，`~/workspace/` 持久（playbook 明載） |
+| 不該發時不發 | 空輸出或 `[SILENT]` | 沒有對應旗標；只能在任務文字寫「沒變化就不通知」，效果未知 |
+| 目標介面 | 無 | `user_goal.create`／`get`／`update`，對應 app 的 Goals 分頁 |
+| 外部資料 | 自己接 | 有現成連接器：Apple Health、Health Connect、Google 日曆與 Tasks、Plaid。Plaid 支不支援台灣的銀行：沒查 |
+| 地點觸發 | 無 | 官方說明頁寫有「靠近某地點時提醒」；playbook 裡找不到對應指令。兩者不一致，要實測 |
+| 提醒送到哪 | Telegram 等 | 只回到建立排程的那個對話；不能轉發到 Messenger |
+
+## 7. 封裝
 
 ```
 skills/life-harness/
-  SKILL.md                    進入點：何時用、流程、邊界
+  SKILL.md                    進入點；name: life-harness
   references/
-    interview.md              訪談流程（WOOP、一次一題）
-    rule-schema.md            routines.json 欄位
-    feedback-protocol.md      單則與每週回饋規則
-    adapter-hermes.md         Hermes 排程建立指令
-    adapter-muse.md           Muse 排程建立說法
-    safety.md                 非醫療聲明、危機轉介、資料刪除
-  scripts/lh.py               decide／record／stats 三個子指令
-  templates/                  ideal-state.md、routines.json 範本
+    interview.md              訪談（一次一題；WOOP 把願望轉成 if-then）
+    model.md                  四層模型與欄位
+    feedback.md               第 5 節的規則
+    domains/health.md  finance.md  legal.md  career.md
+    adapter-hermes.md         Hermes 的排程指令
+    adapter-muse.md           Muse 的排程說法、user_goal 用法、純對話降級版
+    safety.md                 非專業建議聲明、轉介條件、資料查看與刪除
+  scripts/lh.py               validate／decide／record／stats／audit
+  templates/                  areas.md、state.json 範本
 tests/test_lh.py
-docs/PLAN.md
+docs/PLAN.md  docs/research/
 ```
 
-使用者資料放 skill 目錄外：Hermes `~/.life-harness/`，Muse `~/workspace/life-harness/`。資料不進 repo。
+- frontmatter 只用規格內欄位：`name`、`description`、`license`、`metadata`。`metadata.hermes` 與 `metadata.includeInPrompt` 並存，沒有衝突。
+- 腳本只用 Python 標準函式庫。機器讀的檔用 JSON。
+- 使用者資料放 skill 目錄外：Hermes `~/.life-harness/`，Muse `~/workspace/life-harness/`。資料不進 repo。
+- Muse 上 L1 里程碑同時寫進 `user_goal`，她在 app 的 Goals 分頁看得到。
 
-## 6. 階段與驗收
+給 Muse 的安裝說法（草稿，P0 實測後定稿）：
+
+> 幫我安裝一個 skill：到 https://github.com/royalskynet/Life-harness 把 `skills/life-harness/` 整個目錄抓下來，放進 `~/workspace/skills/life-harness/`。之後我講到生活目標或生活規律時，照它的 SKILL.md 做。
+
+Muse 能不能抓私有 repo：沒查到。repo 現在是 private，所以這句話目前多半行不通。見第 11 節第 1 點。
+
+## 8. 階段與驗收
 
 | 階段 | 做什麼 | 驗收（能失敗的檢查） |
 |---|---|---|
-| P0 查未知 | Muse：skill 實際路徑、週期任務能否執行 skill 腳本與讀寫檔案。Hermes：`--no-agent` 空輸出是否真的不發訊息、本機已設定哪個送達管道。讀 sleep-routine-coach 的 `scripts/` 原始碼，決定是改用還是只借設計 | 每一項寫下「可／不可」與證據；Muse 不能跑腳本就把 P4 改成純對話版 |
-| P1 規格 | SKILL.md、訪談流程、欄位定義、範本 | 用一段假的使用者自述跑訪談，產出的 `routines.json` 通過 `lh.py validate`，exit 0 |
-| P2 觸發＋紀錄 | `lh.py decide`／`record`；Hermes 排程建立說明 | `tests/test_lh.py` 涵蓋跨午夜、靜音時段、每日上限、已完成不再提醒；把上限判斷改錯時測試會失敗 |
-| P3 回饋 | 降頻與停用、`lh.py stats`、週檢討流程 | 餵 6 次未回應的假紀錄，`decide` 輸出為空且 `stats` 列出該規律待檢討 |
-| P4 Muse | 照 P0 結果寫 adapter | 在 Muse 上建一條規律，收到一次提醒並完成一次回報 |
-| P5 試用 | 使用者自己用 2 週 | 見第 7 節指標 |
+| P0 探測 | 請 Muse 使用者在對話貼一段探測指令：列出 `~/workspace/skills/`、回報 Python 版本、試抓本 repo、建一個 5 分鐘後的一次性排程去執行一支寫檔腳本、試一次「沒變化不通知」、試一次地點提醒。Hermes 端驗 `--no-agent` 空輸出不發訊息 | 第 6 節表格裡每個「推測」「未知」都改成「可」或「不可」並附 Muse 的原始回覆；Muse 不能跑腳本就啟用純對話降級版 |
+| P1 規格 | SKILL.md、訪談、四層模型、範本 | 用一段虛構自述跑訪談，產出的 `state.json` 通過 `lh.py validate`，exit 0；超過每領域 3 個 L1 時 validate 失敗 |
+| P2 觸發與紀錄 | `decide`、`record`；Hermes adapter | `tests/test_lh.py` 涵蓋跨午夜、靜音、每日上限、期限倒數、已完成不再提醒；把上限判斷改錯時測試失敗 |
+| P3 回饋 | 降頻、停用、`stats`、`audit`、週與季檢討流程 | 餵 6 次未回應的假紀錄，`decide` 輸出為空且 `audit` 列出該規則 |
+| P4 領域包 | 四份領域檔，先寫健康，再財務、事業、法務 | 每份都有框架、6 條以上情境範例、領先與落後指標、轉介條件；法務檔通過「不含案情欄位」的 schema 檢查 |
+| P5 Muse | 照 P0 結果寫 adapter；接 `user_goal` | 在真的 Muse 上：安裝成功、建立一條規則、收到一次提醒、完成一次回報、Goals 分頁出現一個里程碑 |
+| P6 試用 | 一個領域用 2 週，再開第二個 | 第 9 節指標 |
 
-P1–P3 只需要 Hermes，可以在本機全部驗完。P4 需要一個可用的 Muse 帳號。
+P1–P4 在本機用 Hermes 就能驗完。P0 的 Muse 部分與 P5 需要 Muse 使用者配合。
 
-## 7. 成效指標（P5 用）
+## 9. 成效指標
 
-- 提醒回應率（完成＋延後＋跳過）÷ 已送出，目標 ≥ 60%。
+- 提醒回應率（完成＋延後＋跳過）÷ 已送出 ≥ 60%。
 - 每日實際提醒數不超過上限。
-- 每條規律的達成率對照使用者在訪談訂的目標。
-- 2 週後仍啟用的規律數 ÷ 初始規律數。
+- 週檢討完成率 ≥ 75%（4 週做到 3 次）。
+- 2 週後仍啟用的規則數 ÷ 初始規則數。
+- 法務期限漏失 0 次。
 
 門檻是我訂的起始值，沒有文獻出處，試用後調整。
 
-## 8. 風險
+## 10. 風險
 
 | 風險 | 處理 |
 |---|---|
-| Muse 排程任務不能跑腳本或讀檔 | 改成純對話版：規則寫在 SKILL.md，由 Muse 的排程任務與記憶執行；固定規則的保證會變弱，文件要寫明 |
-| Muse skill 路徑有兩種說法 | P0 實測，以實測為準 |
-| 提醒被忽略變成噪音 | 5.3 的上限與降頻 |
-| 涉及睡眠、情緒、健康 | 明寫不是醫療工具；出現危機訊號時轉介真人，不繼續教練 |
-| 生活紀錄是個資 | 只存本機或使用者自己的 agent 空間；提供查看、匯出、刪除指令；不送外部服務 |
-| 地點情境只有 Muse 有 | v1 的 Hermes 版只做時間與訊息觸發 |
+| Muse 排程不能跑腳本 | 純對話降級版：規則寫在 `adapter-muse.md`，由 Muse 的排程與記憶執行。5.1 的規則會變成「請模型遵守」，保證變弱，文件要寫明 |
+| Muse 每次排程都花模型用量、也沒有不通知的旗標 | 把多條規則併成每天 2–3 個固定檢查點，一次判斷全部規則，不要每條規則各建一個排程 |
+| 建立每個排程都要她按同意 | 同上，排程數壓到最少；訪談結束時一次列出要建哪幾個 |
+| 一次開四個領域，維護不動 | 5.1 第 5 條：一次一個領域 |
+| 健康、財務、法務涉及專業判斷 | 每個領域檔有轉介條件；skill 只追蹤與提醒，不給診斷、投資或法律意見 |
+| 資料敏感 | 存在使用者自己的 agent 空間；提供查看、匯出、刪除；法務依 4.1 只存日期與代號 |
+| 逆向來源是第三方轉錄的 playbook，可能過期 | 一律以 P0 在真的 Muse 上的結果為準 |
 
-## 9. 我先替你定的事（要改請說）
+## 11. 我先替你定的事（要改請說）
 
-1. repo 先設為 private。要公開時另外確認，並先檢查不含個人資料。
-2. v1 情境只做三種：時間窗、工作日或假日、使用者訊息。行事曆、穿戴裝置、手機狀態留到試用後再決定。
-3. 先做 Hermes，再做 Muse。理由：Hermes 在本機可完整驗證，Muse 的能力有三項未知。
-4. 機器讀的檔用 JSON，不用 YAML，因為 Python 標準函式庫沒有 YAML。
+1. repo 目前維持 private。Muse 很可能抓不到私有 repo，所以 P5 之前要二選一：把 repo 公開，或改用「貼 SKILL.md 全文」安裝。我建議公開，因為內容只有通用架構、不含任何人的資料。公開是對外發布，要你說好我才會做。
+2. Muse 是主要交付對象；開發與測試先在 Hermes 上做，因為本機能完整驗證。
+3. 第一個領域先做健康。理由：現成資料來源最多，轉成提醒規則最直接，專業風險比法務與財務低。
+4. v1 情境只做時間窗、工作日或假日、使用者訊息、紀錄門檻、期限倒數。地點觸發等 P0 實測結果。
+5. v1 不接 Apple Health、Plaid 這類連接器，全部靠對話回報。試用後再決定接哪個。
 
-## 10. 需要你提供的
+## 12. 需要你提供的
 
-- 開始 P1 訪談時，你想先納入的 2–3 條生活規律。
-- 一個可操作的 Muse 帳號，P0 與 P4 要用。本機沒有 Muse（已查 `which muse` 與 `~/.muse*`）。
+- Muse 使用者願意先啟用的領域，以及那個領域的 1–2 個大目標。
+- P0 時請她把探測指令貼給 Muse，再把 Muse 的回覆傳回來。探測指令我會在開工時寫好。
+
+## 13. 研究紀錄
+
+| 檔案 | 內容 | 執行者 |
+|---|---|---|
+| [research/A-goal-decomposition.md](research/A-goal-decomposition.md) | 12 個拆解方法、17 個開源專案、8 條社群經驗 | Devin（swe-2-high） |
+| [research/B-domains.md](research/B-domains.md) | 四個領域的工具、框架、情境範例、邊界 | Devin |
+| [research/C-muse-packaging.md](research/C-muse-packaging.md) | Muse 安裝路徑、20 份 playbook 摘要、能力表、可攜性 | Devin |
+
+三份都通過工單的驗收指令（章節齊全、連結數達標）。驗收只檢查結構與數量；內容正確性我只抽查了第 2 節列的四個 repo、hermes-life-os README 裡的 `add_tripwire` 與 `start_experiment`、Muse goals playbook 裡的 `user_goal`。其餘引用沒有逐條重查。
