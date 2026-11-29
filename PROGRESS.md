@@ -4,7 +4,9 @@
 - 已 clone 倉庫並確認現況：只有計畫書與研究，無實作。
 
 ## 下一步
-- 補齊 SKILL.md、references、四個領域包與 adapter 文件。
+- 已補齊 SKILL.md、references、四個領域包與 adapter 文件。
+- 修正每日上限跨檢查點計數與法務期限誤壓其他案件；18 個 unittest、py_compile、template validate 全過。
+- 待收尾：commit、fixindex、wheel 登記與回報。
 
 ## 試過失敗的
 - 無。

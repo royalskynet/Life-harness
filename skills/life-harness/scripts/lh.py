@@ -323,7 +323,7 @@ def due_reminders(state, now, message=None):
         if not rule.get("enabled", True):
             continue
         events = events_for(state, rule["id"])
-        if responded_today(state, events, now) and rule.get("guard", {}).get("completed_today", True):
+        if rule.get("cue", {}).get("kind") != "deadline" and responded_today(state, events, now) and rule.get("guard", {}).get("completed_today", True):
             continue
         if backed_off(state, rule, events, now):
             continue
@@ -355,7 +355,15 @@ def due_reminders(state, now, message=None):
                     out.append(item)
     out.sort(key=lambda r: (-r["priority"], r["rule_id"], r.get("deadline_id", "")))
     limit = settings(state).get("max_daily_reminders", 5)
-    counted = 0
+    already_sent = 0
+    for e in state.get("events", []):
+        if e.get("action") == "sent" and not e.get("deadline_id"):
+            try:
+                if event_dt(state, e).date() == now.date():
+                    already_sent += 1
+            except LHError:
+                pass
+    counted = min(already_sent, limit)
     final = []
     for item in out:
         if item["exempt_from_daily_limit"]:

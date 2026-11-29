@@ -137,6 +137,29 @@ class LHTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("forbidden sensitive keys", r.stderr)
 
+
+    def test_daily_limit_counts_reminders_already_sent_that_day(self):
+        s = state(); s["settings"]["max_daily_reminders"] = 2
+        s["rules"] = [rule("old", priority=30), rule("new", priority=20)]
+        s["events"] = [ev("2026-11-29T08:30:00+08:00", "old", "sent"), ev("2026-11-29T08:31:00+08:00", "old", "done")]
+        s["events"].append(ev("2026-11-29T09:00:00+08:00", "manual", "sent"))
+        r = self.decide(s, "2026-11-29T20:30:00+08:00")
+        self.assertEqual(r.stdout, "", r.stderr)
+
+    def test_deadline_response_does_not_suppress_other_cases(self):
+        s = state()
+        s["areas"].append({"id": "legal", "name": "法務", "enabled": True, "ideal": "期限零漏失", "principles": [{"id": "lp", "text": "期限先處理"}]})
+        s["rules"] = [{"id": "deadline", "type": "tripwire", "area": "legal", "cue": {"kind": "deadline", "days": [7], "area": "legal"}, "anchor": "早上", "action": "處理期限", "guard": {}, "outcome": {}, "ref": "lp", "enabled": True}]
+        s["deadlines"] = [
+            {"id": "d1", "area": "legal", "label": "A案", "date": "2026-12-06", "status": "open"},
+            {"id": "d2", "area": "legal", "label": "B案", "date": "2026-12-06", "status": "open"},
+        ]
+        s["events"] = [ev("2026-11-29T08:30:00+08:00", "deadline", "sent", deadline_id="d1"), ev("2026-11-29T08:35:00+08:00", "deadline", "done")]
+        r = self.decide(s, "2026-11-29T09:00:00+08:00")
+        items = json.loads(r.stdout)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["deadline_id"], "d2")
+
     def test_stats_response_rate(self):
         s = state(); s["rules"] = [rule()]
         s["events"] = [ev("2026-11-28T20:00:00+08:00", "r1", "sent"), ev("2026-11-28T20:10:00+08:00", "r1", "done"), ev("2026-11-29T20:00:00+08:00", "r1", "sent")]
