@@ -1,6 +1,6 @@
 # Life-harness 計畫書（v2）
 
-日期：2026-11-29（台灣時間）　狀態：P1–P4 已在本機實作並通過驗收；P0/P5 仍需真的 Muse 實測
+日期：2026-11-29（台灣時間）　狀態：P1–P4 已實作並通過驗收；P0 已實測（issue #1：排程可跑腳本、tarball 安裝可、靜默 best-effort）；P5 正式試用待進行
 
 v2 改了什麼：加入四層目標拆解、四個生活領域包、Muse 封裝與安裝做法；Muse 改為主要交付對象。研究原文在 [research/](research/)。
 
@@ -139,9 +139,9 @@ Muse 欄的依據是 playbook 逆向閱讀，見 [research/C-muse-packaging.md](
 | Skill 位置 | `~/.hermes/skills/<分類>/life-harness/` | `~/workspace/skills/life-harness/`（Muse 雲端電腦上）。`~/.config/muse/skills` 是另一個產品 Muse Code 的路徑 |
 | 安裝 | `npx skills add <owner>/Life-harness --agent hermes-agent`，或手動複製 | 無官方安裝器。對話裡叫 Muse 把目錄抓下來放好；抓不到就貼 SKILL.md 全文 |
 | 時間排程 | `hermes cron create`；`--no-agent --script` 可零 token | 對話建立；每次都是一次 agent 執行，沒有零 token 模式；建立排程要使用者授權 |
-| 排程跑腳本 | 可 | 推測可（有終端機，官方 skill 也帶 `bin/`），未見明文 |
+| 排程跑腳本 | 可 | **實測可**（2026-11-29 issue #1，runonce 成功執行 Python 寫檔） |
 | 讀寫檔案 | 可 | 可，`~/workspace/` 持久（playbook 明載） |
-| 不該發時不發 | 空輸出或 `[SILENT]` | 沒有對應旗標；只能在任務文字寫「沒變化就不通知」，效果未知 |
+| 不該發時不發 | 空輸出或 `[SILENT]` | 無旗標；task text 約束實測 best-effort 有效（issue #1），不保證每次靜默 |
 | 目標介面 | 無 | `user_goal.create`／`get`／`update`，對應 app 的 Goals 分頁 |
 | 外部資料 | 自己接 | 有現成連接器：Apple Health、Health Connect、Google 日曆與 Tasks、Plaid。Plaid 支不支援台灣的銀行：沒查 |
 | 地點觸發 | 無 | 官方說明頁寫有「靠近某地點時提醒」；playbook 裡找不到對應指令。兩者不一致，要實測 |
